@@ -1,0 +1,31 @@
+groups:
+- name: my_alerts
+  rules:
+
+  - alert: Avail mem on node less then 100 mb
+    expr: node_memory_MemAvailable_bytes < 104857600
+    labels:
+      severity: "my_alert"
+    annotations:
+      summary: "Avail mem <100 {{ $labels.hostname }}"
+
+  - alert: Service use more 1gb RAM
+    expr: sum by (container_label_com_docker_swarm_service_name) (container_memory_usage_bytes{container_label_com_docker_stack_namespace=~"services"}) > 1073741824
+    labels:
+      severity: "my_alert"
+    annotations:
+      summary: "Service {{ $labels.container_label_com_docker_swarm_service_name }} use more 1gb RAM"
+
+  - alert: Service use more 10% cpu
+    expr: (sum by(container_label_com_docker_swarm_service_name) (rate(container_cpu_usage_seconds_total{container_label_com_docker_stack_namespace=~"services",hostname="manager01"}[1m]))*100 /4) > 10
+    labels:
+      severity: "my_alert"
+    annotations:
+      summary: "Service {{ $labels.container_label_com_docker_swarm_service_name }} use more 10% CPU"
+
+  - alert: Service2 use more 10% cpu
+    expr: (sum by(container_label_com_docker_swarm_service_name) (rate(container_cpu_usage_seconds_total{container_label_com_docker_stack_namespace=~"services",hostname=~"worker01|worker02"}[1m]))*100 /2) > 10 # ТЕСТ
+    labels:
+      severity: "my_alert"
+    annotations:
+      summary: "Service {{ $labels.container_label_com_docker_swarm_service_name }} use more 10% CPU"

@@ -1,0 +1,151 @@
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - 9090:9090
+    user: root
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+      - source: alert
+        target: /etc/prometheus/alerting_prom.yml
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    user: root
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.filesystem.ignored-mount-points
+      - ^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/containers|rootfs/var/lib/docker/overlay2|rootfs/run/docker/netns|rootfs/var/lib/docker/aufs)($$|/)
+    ports:
+      - 9100:9100
+    deploy:
+      mode: global
+      labels:
+        - prometheus-job=node-exporter
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    ports:
+      - 9115:9115
+    configs:
+      - source: blackbox
+        target: /config/blackbox.yml
+    command:
+      - '--config.file=/config/blackbox.yml'
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  cadvisor:
+    user: root
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    deploy:
+     mode: global
+     labels:
+        - prometheus-job=cadvisor
+    ports:
+      - 8080:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /var/run:/var/run
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+
+  loki:
+    hostname: loki
+    image: grafana/loki:latest
+    ports:
+      - 3100:3100
+    command: -config.file=/etc/loki/local-config.yaml
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+  promtail:
+    user: root
+    image: grafana/promtail:latest
+    volumes:
+        - /var/log:/var/log
+        - /var/lib/docker/containers:/var/lib/docker/containers:ro
+        - /var/run/docker.sock:/var/run/docker.sock
+    configs:
+        - source: promtail
+          target: /etc/promtail/promtail.yml
+    command: -config.file=/etc/promtail/promtail.yml
+    deploy:
+      mode: global
+    
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - 3000:3000
+    volumes:
+      - grafana-storage:/var/lib/grafana
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+  alertmanager:
+    image: prom/alertmanager:latest
+    configs:
+    - source: alertmanager
+      target: /etc/alertmanager/alertmanager.yml
+    command: 
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+    secrets:
+       - email_pass
+       - token_telegram
+    ports:
+      - 9093:9093
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+
+volumes:
+  grafana-storage:
+
+configs:
+  prometheus:
+    file: ./prometheus.yml
+  alert:
+    file: ./alerting_prom.yml
+  blackbox:
+    file: ./blackbox.yml
+  promtail:
+    file: ./promtail.yml
+  alertmanager:
+    file: ./alertmanager.yml
+
+secrets:
+  email_pass:
+    external: true
+  token_telegram:
+    external: true
+
+networks:
+   default:
+     driver: overlay
+     name: services_default
+     external: true

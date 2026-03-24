@@ -1,0 +1,58 @@
+ENV['VAGRANT_SERVER_URL'] = 'https://vagrant.elab.pro'
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/focal64"
+
+
+  config.vm.define "manager01" do |manager|
+    manager.vm.hostname = "manager01"
+    manager.vm.network "private_network", ip: "192.168.56.17"
+    manager.vm.network "forwarded_port", guest: 8081, host: 8081
+    manager.vm.network "forwarded_port", guest: 8087, host: 8087
+    manager.vm.provider "virtualbox" do |vb|
+      vb.memory = "2048"
+      vb.cpus = 2
+    end
+
+    manager.vm.provision "shell", inline: <<-SHELL
+      sudo apt update
+      sudo apt install -y docker.io
+      sudo apt install -y docker-compose
+      sudo usermod -aG docker vagrant
+      docker swarm init --advertise-addr 192.168.56.17
+      docker swarm join-token -q worker > /vagrant/token_swarm.txt
+    SHELL
+  end
+
+  config.vm.define "worker01" do |worker|
+    worker.vm.hostname = "worker01"
+    worker.vm.network "private_network", ip: "192.168.56.18"
+    worker.vm.provider "virtualbox" do |vb|
+      vb.memory = "4096"
+      vb.cpus = 2
+    end
+
+    worker.vm.provision "shell", inline: <<-SHELL
+      sudo apt update
+      sudo apt install -y docker.io
+      sudo usermod -aG docker vagrant
+      docker swarm join --token $(cat /vagrant/token_swarm.txt) 192.168.56.17:2377
+    SHELL
+  end
+
+  config.vm.define "worker02" do |worker|
+    worker.vm.hostname = "worker02"
+    worker.vm.network "private_network", ip: "192.168.56.19"
+    worker.vm.provider "virtualbox" do |vb|
+      vb.memory = "4096"
+      vb.cpus = 2
+    end
+
+    worker.vm.provision "shell", inline: <<-SHELL
+      sudo apt update
+      sudo apt install -y docker.io
+      sudo usermod -aG docker vagrant
+      docker swarm join --token $(cat /vagrant/token_swarm.txt) 192.168.56.17:2377
+    SHELL
+  end
+end
